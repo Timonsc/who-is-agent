@@ -1,0 +1,12 @@
+{
+  "name": "Who's the Agent?",
+  "short_name": "Agent",
+  "description": "Pass-the-phone party game: everyone knows the secret word - except the agent.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#16123a",
+  "theme_color": "#16123a",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
