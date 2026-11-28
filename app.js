@@ -12,6 +12,7 @@ const defaultStore = () => ({
   players: [],
   categories: window.CATEGORIES.map((c) => c.id),
   agentHint: true,
+  crazy: false,
   scores: {},
   used: [],
 });
@@ -75,13 +76,27 @@ function pickWord() {
   return pick;
 }
 
+// Crazy mode: the agent gets another word from the same category instead of a role card.
+function pickDecoy(cat, word) {
+  const usedSet = new Set(store.used);
+  const others = cat.words.filter((w) => w !== word);
+  const fresh = others.filter((w) => !usedSet.has(`${cat.id}:${w}`));
+  const pool = fresh.length ? fresh : others;
+  const decoy = pool[randomInt(pool.length)];
+  store.used.push(`${cat.id}:${decoy}`);
+  return decoy;
+}
+
 function newGame() {
   const { cat, word } = pickWord();
   const players = [...store.players];
+  const crazy = store.crazy;
   game = {
     players,
     word,
     category: cat,
+    crazy,
+    decoy: crazy ? pickDecoy(cat, word) : null,
     agent: randomInt(players.length),
     starter: randomInt(players.length),
     revealIdx: 0,
@@ -169,6 +184,13 @@ const views = {
           <div class="panel-head"><h2>Rules</h2></div>
           <label class="setting">
             <div>
+              <div class="setting-title">Crazy mode 🤪</div>
+              <div class="muted">The agent gets another word and doesn't know it</div>
+            </div>
+            <input type="checkbox" class="switch" data-action="crazy" ${store.crazy ? "checked" : ""} />
+          </label>
+          <label class="setting" id="hint-setting" ${store.crazy ? "hidden" : ""}>
+            <div>
               <div class="setting-title">Agent sees the category</div>
               <div class="muted">Easier for the agent</div>
             </div>
@@ -224,7 +246,9 @@ const views = {
             <span class="card-face back">
               ${
                 ui.flipped
-                  ? isAgent
+                  ? game.crazy
+                    ? wordCard(isAgent ? game.decoy : game.word, "One of you has a different word. It might be you.")
+                    : isAgent
                     ? `<span class="role-emoji" aria-hidden="true">🕵️</span>
                        <span class="role">You are the<br /><strong>AGENT</strong></span>
                        <span class="role-sub">${
@@ -233,10 +257,7 @@ const views = {
                            : "You get no hint. Good luck."
                        }</span>
                        <span class="role-tip">Blend in. Listen closely. Don't get caught.</span>`
-                    : `<span class="role-sub">The secret word is</span>
-                       <span class="word">${esc(game.word)}</span>
-                       <span class="role-sub">${game.category.emoji} ${esc(game.category.name)}</span>
-                       <span class="role-tip">Give clues - but not too obvious. One of you is the agent.</span>`
+                    : wordCard(game.word, "One of you is the agent.")
                   : ""
               }
             </span>
@@ -280,6 +301,12 @@ const views = {
           <h1 class="big-name">🕵️ ${agentName}</h1>
           <p class="eyebrow">The secret word was</p>
           <div class="word small">${esc(game.word)}</div>
+          ${
+            game.crazy
+              ? `<p class="eyebrow decoy-label">The agent's word was</p>
+                 <div class="word small decoy">${esc(game.decoy)}</div>`
+              : ""
+          }
         </div>
         ${
           decided
@@ -304,6 +331,14 @@ const views = {
       </section>`;
   },
 };
+
+// Shared by players and the crazy-mode agent, so every word card looks the same.
+function wordCard(word, tip) {
+  return `<span class="role-sub">The secret word is</span>
+    <span class="word">${esc(word)}</span>
+    <span class="role-sub">${game.category.emoji} ${esc(game.category.name)}</span>
+    <span class="role-tip">Give clues - but not too obvious. ${tip}</span>`;
+}
 
 function topbar(label) {
   return `
@@ -339,6 +374,7 @@ function howToPlay() {
       <li><strong>The agent</strong> doesn't know the word. Listen, bluff, and say something that fits in.</li>
       <li><strong>Vote.</strong> After two rounds, discuss, then everyone points at their suspect on 3.</li>
       <li><strong>Last chance.</strong> If the agent is caught, they can still win by guessing the secret word.</li>
+      <li><strong>Crazy mode.</strong> The agent gets a different word from the same category and doesn't know they're the agent. Everyone, the agent included, has to work out whose word is the odd one out.</li>
       <li><strong>Points.</strong> Reveal the agent in the app and tap who won. Agent wins: +${POINTS_AGENT_WIN} for the agent. Agent caught: +${POINTS_PLAYER_WIN} for everyone else.</li>
     </ol>`;
 }
@@ -358,8 +394,21 @@ function confetti() {
 
 const app = document.getElementById("app");
 
+// Shrink a word until its longest token fits on one line, so it never breaks mid-word.
+function fitWords() {
+  for (const el of app.querySelectorAll(".word")) {
+    let size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth && size > 16) {
+      size *= 0.93;
+      el.style.fontSize = `${size}px`;
+    }
+    if (el.scrollWidth > el.clientWidth) el.style.overflowWrap = "anywhere";
+  }
+}
+
 function render({ scrollTop = true, focus } = {}) {
   app.innerHTML = views[ui.screen]();
+  fitWords();
   if (scrollTop) window.scrollTo(0, 0);
   if (focus) document.getElementById(focus)?.focus();
 }
@@ -444,6 +493,11 @@ document.addEventListener("change", (e) => {
   if (e.target.dataset.action === "hint") {
     store.agentHint = e.target.checked;
     saveStore();
+  } else if (e.target.dataset.action === "crazy") {
+    store.crazy = e.target.checked;
+    saveStore();
+    // The category hint is meaningless when the agent sees a word anyway.
+    document.getElementById("hint-setting").hidden = store.crazy;
   }
 });
 

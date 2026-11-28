@@ -1,5 +1,5 @@
 // Network-first service worker: always fresh when online, still playable offline.
-const CACHE = "whos-the-agent-v2";
+const CACHE = "whos-the-agent-v4";
 const ASSETS = ["./", "index.html", "styles.css", "app.js", "words.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -15,7 +15,8 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   e.respondWith(
-    fetch(e.request)
+    // no-cache: revalidate with the server, otherwise the browser's HTTP cache can serve stale files.
+    fetch(e.request, { cache: "no-cache" })
       .then((res) => {
         if (res.ok && (new URL(e.request.url).origin === location.origin || e.request.url.includes("fonts.g"))) {
           const copy = res.clone();

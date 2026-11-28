@@ -735,7 +735,8 @@ h2 {
   border: 3px solid var(--ink);
   border-radius: 18px;
   box-shadow: 0 4px 0 var(--ink);
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow: hidden; /* lets fitWords() detect overflow via scrollWidth */
   transform: rotate(-2deg);
   color: var(--ink);
 }
@@ -844,4 +845,12 @@ h2 {
   .confetti {
     display: none;
   }
+}
+
+.setting[hidden] {
+  display: none;
+}
+
+.reveal-card .decoy-label {
+  margin-top: 18px;
 }
