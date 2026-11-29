@@ -433,6 +433,14 @@ h2 {
   font-weight: 700;
 }
 
+.lang-chips {
+  justify-content: flex-end;
+}
+
+div.setting {
+  cursor: default;
+}
+
 .switch {
   appearance: none;
   flex: none;

@@ -10,6 +10,7 @@ const POINTS_PLAYER_WIN = 1;
 
 const defaultStore = () => ({
   players: [],
+  lang: navigator.language?.toLowerCase().startsWith("tr") ? "tr" : "en",
   categories: window.CATEGORIES.map((c) => c.id),
   agentHint: true,
   crazy: false,
@@ -25,6 +26,7 @@ function loadStore() {
     const known = new Set(window.CATEGORIES.map((c) => c.id));
     data.categories = data.categories.filter((id) => known.has(id));
     if (!data.categories.length) data.categories = defaultStore().categories;
+    if (!(data.lang in window.STRINGS)) data.lang = "en";
     return data;
   } catch {
     return defaultStore();
@@ -53,7 +55,28 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-const categoryById = (id) => window.CATEGORIES.find((c) => c.id === id);
+const categoryLists = { en: window.CATEGORIES, tr: window.CATEGORIES_TR };
+const categoriesFor = () => categoryLists[store.lang];
+const categoryById = (id) => categoriesFor().find((c) => c.id === id);
+
+// Translated UI string; function-valued strings take placeholder arguments.
+function t(key, ...args) {
+  const v = window.STRINGS[store.lang][key];
+  return typeof v === "function" ? v(...args) : v;
+}
+
+// "<categoryId>:<word>" for English (the original format, so old saves keep working),
+// "<lang>:<categoryId>:<word>" otherwise, so each language runs out of words separately.
+const usedKey = (catId, word) => (store.lang === "en" ? `${catId}:${word}` : `${store.lang}:${catId}:${word}`);
+const usedKeyMatches = (key, catIds) => {
+  const parts = key.split(":");
+  const lang = parts.length > 2 && parts[0] in window.STRINGS ? parts[0] : "en";
+  return lang === store.lang && catIds.has(lang === "en" ? parts[0] : parts[1]);
+};
+
+function applyLang() {
+  document.documentElement.lang = store.lang;
+}
 
 /* ---------- game state ---------- */
 
@@ -64,15 +87,15 @@ let game = null;
 function pickWord() {
   const cats = store.categories.map(categoryById);
   const usedSet = new Set(store.used);
-  let pool = cats.flatMap((c) => c.words.map((w) => ({ cat: c, word: w }))).filter((x) => !usedSet.has(`${x.cat.id}:${x.word}`));
+  let pool = cats.flatMap((c) => c.words.map((w) => ({ cat: c, word: w }))).filter((x) => !usedSet.has(usedKey(x.cat.id, x.word)));
   if (!pool.length) {
     // Every word in the selected categories has been played: start fresh for them.
     const ids = new Set(store.categories);
-    store.used = store.used.filter((key) => !ids.has(key.split(":")[0]));
+    store.used = store.used.filter((key) => !usedKeyMatches(key, ids));
     pool = cats.flatMap((c) => c.words.map((w) => ({ cat: c, word: w })));
   }
   const pick = pool[randomInt(pool.length)];
-  store.used.push(`${pick.cat.id}:${pick.word}`);
+  store.used.push(usedKey(pick.cat.id, pick.word));
   return pick;
 }
 
@@ -80,10 +103,10 @@ function pickWord() {
 function pickDecoy(cat, word) {
   const usedSet = new Set(store.used);
   const others = cat.words.filter((w) => w !== word);
-  const fresh = others.filter((w) => !usedSet.has(`${cat.id}:${w}`));
+  const fresh = others.filter((w) => !usedSet.has(usedKey(cat.id, w)));
   const pool = fresh.length ? fresh : others;
   const decoy = pool[randomInt(pool.length)];
-  store.used.push(`${cat.id}:${decoy}`);
+  store.used.push(usedKey(cat.id, decoy));
   return decoy;
 }
 
@@ -136,22 +159,22 @@ const views = {
         <header class="hero">
           <div class="badge-logo" aria-hidden="true">🕵️</div>
           <h1>Who's the<br /><span class="hl">Agent?</span></h1>
-          <p class="tagline">Everyone knows the secret word.<br />Except one of you.</p>
+          <p class="tagline">${t("tagline")}</p>
         </header>
 
         <div class="panel">
           <div class="panel-head">
-            <h2>Players</h2>
-            <span class="count ${canStart ? "ok" : ""}">${players.length}${canStart ? "" : ` / min ${MIN_PLAYERS}`}</span>
+            <h2>${t("players")}</h2>
+            <span class="count ${canStart ? "ok" : ""}">${players.length}${canStart ? "" : t("minPlayers", MIN_PLAYERS)}</span>
           </div>
           <ul class="players">
             ${players
               .map(
                 (p, i) => `
               <li class="player-chip" style="--hue:${(i * 47) % 360}">
-                <span class="avatar">${esc(p.slice(0, 1).toUpperCase())}</span>
+                <span class="avatar">${esc(p.slice(0, 1).toLocaleUpperCase(store.lang))}</span>
                 <span class="name">${esc(p)}</span>
-                <button class="icon-btn" data-action="remove-player" data-index="${i}" aria-label="Remove ${esc(p)}">✕</button>
+                <button class="icon-btn" data-action="remove-player" data-index="${i}" aria-label="${t("removePlayer", esc(p))}">✕</button>
               </li>`,
               )
               .join("")}
@@ -160,18 +183,18 @@ const views = {
             players.length < MAX_PLAYERS
               ? `<form class="add-player" data-form="add-player">
                   <input id="player-input" name="name" maxlength="16" autocomplete="off" autocapitalize="words"
-                    enterkeyhint="done" placeholder="${players.length ? "Add another player" : "Add the first player"}" aria-label="Player name" />
-                  <button class="btn small" type="submit">Add</button>
+                    enterkeyhint="done" placeholder="${players.length ? t("addAnother") : t("addFirst")}" aria-label="${t("playerName")}" />
+                  <button class="btn small" type="submit">${t("add")}</button>
                 </form>
                 <p class="form-error" id="player-error" role="alert"></p>`
-              : `<p class="muted">That's a full house (${MAX_PLAYERS} players).</p>`
+              : `<p class="muted">${t("fullHouse", MAX_PLAYERS)}</p>`
           }
         </div>
 
         <div class="panel">
-          <div class="panel-head"><h2>Categories</h2></div>
+          <div class="panel-head"><h2>${t("categories")}</h2></div>
           <div class="chips">
-            ${window.CATEGORIES.map(
+            ${categoriesFor().map(
               (c) => `
               <button class="chip ${store.categories.includes(c.id) ? "on" : ""}" data-action="toggle-cat" data-id="${c.id}" aria-pressed="${store.categories.includes(c.id)}">
                 <span aria-hidden="true">${c.emoji}</span> ${esc(c.name)}
@@ -181,18 +204,26 @@ const views = {
         </div>
 
         <div class="panel">
-          <div class="panel-head"><h2>Rules</h2></div>
+          <div class="panel-head"><h2>${t("rules")}</h2></div>
+          <div class="setting">
+            <div class="setting-title">${t("language")}</div>
+            <div class="chips lang-chips" role="group" aria-label="${t("language")}">
+              ${window.LANGUAGES.map(
+                (l) => `<button class="chip ${store.lang === l.id ? "on" : ""}" data-action="lang" data-id="${l.id}" lang="${l.id}" aria-pressed="${store.lang === l.id}"><span aria-hidden="true">${l.flag}</span> ${l.name}</button>`,
+              ).join("")}
+            </div>
+          </div>
           <label class="setting">
             <div>
-              <div class="setting-title">Crazy mode 🤪</div>
-              <div class="muted">The agent gets another word and doesn't know it</div>
+              <div class="setting-title">${t("crazyTitle")}</div>
+              <div class="muted">${t("crazySub")}</div>
             </div>
             <input type="checkbox" class="switch" data-action="crazy" ${store.crazy ? "checked" : ""} />
           </label>
           <label class="setting" id="hint-setting" ${store.crazy ? "hidden" : ""}>
             <div>
-              <div class="setting-title">Agent sees the category</div>
-              <div class="muted">Easier for the agent</div>
+              <div class="setting-title">${t("hintTitle")}</div>
+              <div class="muted">${t("hintSub")}</div>
             </div>
             <input type="checkbox" class="switch" data-action="hint" ${store.agentHint ? "checked" : ""} />
           </label>
@@ -202,8 +233,8 @@ const views = {
           hasScores
             ? `<div class="panel">
                 <div class="panel-head">
-                  <h2>Scoreboard</h2>
-                  <button class="link-btn" data-action="reset-scores">Reset</button>
+                  <h2>${t("scoreboard")}</h2>
+                  <button class="link-btn" data-action="reset-scores">${t("reset")}</button>
                 </div>
                 ${scoreboard(scored)}
               </div>`
@@ -212,14 +243,14 @@ const views = {
 
         <div class="panel howto">
           <button class="panel-head toggle" data-action="howto" aria-expanded="${ui.howto}">
-            <h2>How to play</h2><span class="chev ${ui.howto ? "open" : ""}" aria-hidden="true">▾</span>
+            <h2>${t("howToPlay")}</h2><span class="chev ${ui.howto ? "open" : ""}" aria-hidden="true">▾</span>
           </button>
           ${ui.howto ? howToPlay() : ""}
         </div>
 
         <div class="sticky-cta">
           <button class="btn primary big" data-action="start" ${canStart ? "" : "disabled"}>
-            ${canStart ? "Start mission" : `Add ${MIN_PLAYERS - players.length} more player${MIN_PLAYERS - players.length === 1 ? "" : "s"}`}
+            ${canStart ? t("startMission") : t("addMore", MIN_PLAYERS - players.length)}
           </button>
         </div>
       </section>`;
@@ -232,32 +263,32 @@ const views = {
     const next = last ? null : game.players[game.revealIdx + 1];
     return `
       <section class="screen pass">
-        ${topbar(`Secret briefing ${game.revealIdx + 1}/${game.players.length}`)}
+        ${topbar(t("briefing", game.revealIdx + 1, game.players.length))}
         <div class="pass-to">
-          <p class="eyebrow">${ui.flipped ? "Only you can see this" : "Pass the phone to"}</p>
+          <p class="eyebrow">${ui.flipped ? t("onlyYou") : t("passTo")}</p>
           <h1 class="big-name">${esc(name)}</h1>
         </div>
-        <button class="card ${ui.flipped ? "flipped" : ""}" data-action="flip" aria-label="${ui.flipped ? "Your role" : "Tap to reveal your role"}">
+        <button class="card ${ui.flipped ? "flipped" : ""}" data-action="flip" aria-label="${ui.flipped ? t("yourRole") : t("tapToReveal")}">
           <span class="card-inner">
             <span class="card-face front">
-              <span class="seal" aria-hidden="true">TOP<br />SECRET</span>
-              <span class="card-hint">Tap to open</span>
+              <span class="seal" aria-hidden="true">${t("topSecret")}</span>
+              <span class="card-hint">${t("tapToOpen")}</span>
             </span>
             <span class="card-face back">
               ${
                 ui.flipped
                   ? game.crazy
-                    ? wordCard(isAgent ? game.decoy : game.word, "One of you has a different word. It might be you.")
+                    ? wordCard(isAgent ? game.decoy : game.word, t("crazyTip"))
                     : isAgent
                     ? `<span class="role-emoji" aria-hidden="true">🕵️</span>
-                       <span class="role">You are the<br /><strong>AGENT</strong></span>
+                       <span class="role">${t("youAreAgent")}</span>
                        <span class="role-sub">${
                          store.agentHint
-                           ? `Category: <strong>${game.category.emoji} ${esc(game.category.name)}</strong>`
-                           : "You get no hint. Good luck."
+                           ? t("categoryHint", `${game.category.emoji} ${esc(game.category.name)}`)
+                           : t("noHint")
                        }</span>
-                       <span class="role-tip">Blend in. Listen closely. Don't get caught.</span>`
-                    : wordCard(game.word, "One of you is the agent.")
+                       <span class="role-tip">${t("agentTip")}</span>`
+                    : wordCard(game.word, t("playerTip"))
                   : ""
               }
             </span>
@@ -266,8 +297,8 @@ const views = {
         <div class="bottom">
           ${
             ui.flipped
-              ? `<button class="btn primary big" data-action="hide">${last ? "Hide & start the game" : `Hide & pass to ${esc(next)}`}</button>`
-              : `<p class="muted center">Make sure nobody else is peeking 👀</p>`
+              ? `<button class="btn primary big" data-action="hide">${last ? t("hideStart") : t("hidePass", esc(next))}</button>`
+              : `<p class="muted center">${t("noPeeking")}</p>`
           }
         </div>
       </section>`;
@@ -276,14 +307,14 @@ const views = {
   playing() {
     return `
       <section class="screen playing">
-        ${topbar("Mission in progress")}
+        ${topbar(t("inProgress"))}
         <div class="speaker">
           <div class="badge-logo" aria-hidden="true">🤫</div>
-          <h1 class="title">Phone down.<br />Game on!</h1>
-          <p class="instruction"><strong>${esc(game.players[game.starter])}</strong> starts.</p>
+          <h1 class="title">${t("phoneDown")}</h1>
+          <p class="instruction">${t("starts", esc(game.players[game.starter]))}</p>
         </div>
         <div class="bottom">
-          <button class="btn primary big" data-action="reveal">Game over - reveal the agent</button>
+          <button class="btn primary big" data-action="reveal">${t("gameOver")}</button>
         </div>
       </section>`;
   },
@@ -297,35 +328,35 @@ const views = {
       <section class="screen result ${decided ? (agentWon ? "agent-won" : "players-won") : ""}">
         ${decided && !agentWon ? confetti() : ""}
         <div class="reveal-card">
-          <p class="eyebrow">The agent was</p>
+          <p class="eyebrow">${t("agentWas")}</p>
           <h1 class="big-name">🕵️ ${agentName}</h1>
-          <p class="eyebrow">The secret word was</p>
+          <p class="eyebrow">${t("wordWas")}</p>
           <div class="word small">${esc(game.word)}</div>
           ${
             game.crazy
-              ? `<p class="eyebrow decoy-label">The agent's word was</p>
+              ? `<p class="eyebrow decoy-label">${t("decoyWas")}</p>
                  <div class="word small decoy">${esc(game.decoy)}</div>`
               : ""
           }
         </div>
         ${
           decided
-            ? `<h2 class="headline">${agentWon ? "The agent wins!" : "The players win!"}</h2>
+            ? `<h2 class="headline">${agentWon ? t("agentWins") : t("playersWin")}</h2>
                <p class="instruction center muted">${
-                 agentWon ? `+${POINTS_AGENT_WIN} for ${agentName}` : `+${POINTS_PLAYER_WIN} for everyone else`
+                 agentWon ? t("pointsFor", POINTS_AGENT_WIN, agentName) : t("pointsEveryone", POINTS_PLAYER_WIN)
                }</p>
                <div class="panel">
-                 <div class="panel-head"><h2>Scoreboard</h2></div>
+                 <div class="panel-head"><h2>${t("scoreboard")}</h2></div>
                  ${scoreboard(scored)}
                </div>
                <div class="bottom">
-                 <button class="btn primary big" data-action="start">Next mission</button>
-                 <button class="btn ghost" data-action="home">Change players</button>
+                 <button class="btn primary big" data-action="start">${t("nextMission")}</button>
+                 <button class="btn ghost" data-action="home">${t("changePlayers")}</button>
                </div>`
-            : `<h2 class="headline">Who won?</h2>
+            : `<h2 class="headline">${t("whoWon")}</h2>
                <div class="bottom outcome">
-                 <button class="btn mint big" data-action="outcome" data-outcome="players">Players won<span>+${POINTS_PLAYER_WIN} for everyone but ${agentName}</span></button>
-                 <button class="btn accent big" data-action="outcome" data-outcome="agent">${agentName} won<span>+${POINTS_AGENT_WIN} for the agent</span></button>
+                 <button class="btn mint big" data-action="outcome" data-outcome="players">${t("playersWon")}<span>${t("pointsAllBut", POINTS_PLAYER_WIN, agentName)}</span></button>
+                 <button class="btn accent big" data-action="outcome" data-outcome="agent">${t("nameWon", agentName)}<span>${t("pointsAgent", POINTS_AGENT_WIN)}</span></button>
                </div>`
         }
       </section>`;
@@ -334,16 +365,16 @@ const views = {
 
 // Shared by players and the crazy-mode agent, so every word card looks the same.
 function wordCard(word, tip) {
-  return `<span class="role-sub">The secret word is</span>
+  return `<span class="role-sub">${t("secretWordIs")}</span>
     <span class="word">${esc(word)}</span>
     <span class="role-sub">${game.category.emoji} ${esc(game.category.name)}</span>
-    <span class="role-tip">Give clues - but not too obvious. ${tip}</span>`;
+    <span class="role-tip">${t("clueTip", tip)}</span>`;
 }
 
 function topbar(label) {
   return `
     <div class="topbar">
-      <button class="icon-btn" data-action="abort" aria-label="Quit to menu">✕</button>
+      <button class="icon-btn" data-action="abort" aria-label="${t("quit")}">✕</button>
       <span class="topbar-label">${label}</span>
       <span class="topbar-spacer"></span>
     </div>`;
@@ -369,13 +400,7 @@ function scoreboard(entries) {
 function howToPlay() {
   return `
     <ol class="rules">
-      <li><strong>Briefing.</strong> Pass the phone around. Everyone secretly sees the same word - except one player, the <em>agent</em>.</li>
-      <li><strong>Clues.</strong> Phone down. Go around the table, each saying <em>one word</em> related to the secret word. Too obvious and the agent figures it out. Too vague and you look suspicious.</li>
-      <li><strong>The agent</strong> doesn't know the word. Listen, bluff, and say something that fits in.</li>
-      <li><strong>Vote.</strong> After two rounds, discuss, then everyone points at their suspect on 3.</li>
-      <li><strong>Last chance.</strong> If the agent is caught, they can still win by guessing the secret word.</li>
-      <li><strong>Crazy mode.</strong> The agent gets a different word from the same category and doesn't know they're the agent. Everyone, the agent included, has to work out whose word is the odd one out.</li>
-      <li><strong>Points.</strong> Reveal the agent in the app and tap who won. Agent wins: +${POINTS_AGENT_WIN} for the agent. Agent caught: +${POINTS_PLAYER_WIN} for everyone else.</li>
+      ${t("howto", POINTS_AGENT_WIN, POINTS_PLAYER_WIN).map((li) => `<li>${li}</li>`).join("")}
     </ol>`;
 }
 
@@ -431,12 +456,18 @@ const actions = {
     saveStore();
     render({ scrollTop: false });
   },
+  lang(el) {
+    store.lang = el.dataset.id;
+    saveStore();
+    applyLang();
+    render({ scrollTop: false });
+  },
   howto() {
     ui.howto = !ui.howto;
     render({ scrollTop: false });
   },
   "reset-scores"() {
-    if (!confirm("Reset all scores to zero?")) return;
+    if (!confirm(t("confirmReset"))) return;
     store.scores = {};
     saveStore();
     render({ scrollTop: false });
@@ -461,7 +492,7 @@ const actions = {
     render();
   },
   reveal() {
-    if (!confirm("Is the game over? This reveals the agent and the word.")) return;
+    if (!confirm(t("confirmReveal"))) return;
     ui.screen = "result";
     render();
   },
@@ -470,7 +501,7 @@ const actions = {
     render({ scrollTop: false });
   },
   abort() {
-    if (!confirm("Quit this mission? No points will be awarded.")) return;
+    if (!confirm(t("confirmAbort"))) return;
     game = null;
     ui.screen = "home";
     render();
@@ -508,8 +539,8 @@ document.addEventListener("submit", (e) => {
   const name = input.value.trim().replace(/\s+/g, " ");
   const error = document.getElementById("player-error");
   if (!name) return;
-  if (store.players.some((p) => p.toLowerCase() === name.toLowerCase())) {
-    error.textContent = `${name} is already playing.`;
+  if (store.players.some((p) => p.toLocaleLowerCase(store.lang) === name.toLocaleLowerCase(store.lang))) {
+    error.textContent = t("alreadyPlaying", name);
     return;
   }
   store.players.push(name);
@@ -517,6 +548,7 @@ document.addEventListener("submit", (e) => {
   render({ scrollTop: false, focus: "player-input" });
 });
 
+applyLang();
 render();
 
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
