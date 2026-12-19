@@ -1,6 +1,6 @@
 // Network-first service worker: always fresh when online, still playable offline.
-const CACHE = "whos-the-agent-v5";
-const ASSETS = ["./", "index.html", "styles.css", "app.js", "words.js", "words-tr.js", "i18n.js", "icon.svg", "manifest.webmanifest"];
+const CACHE = "whos-the-agent-v6";
+const ASSETS = ["./", "index.html", "styles.css", "app.js", "words.js", "words-nl.js", "words-tr.js", "i18n.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
