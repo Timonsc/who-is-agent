@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bundle the game into one self-contained HTML file (dist/whos-the-agent.html).
 
-Inlines styles.css, i18n.js, words.js, words-tr.js, app.js and the icon. Drops the PWA bits (manifest,
+Inlines styles.css, i18n.js, words.js, words-nl.js, words-tr.js, app.js and the icon. Drops the PWA bits (manifest,
 service worker), which need a real web server anyway. The Google Font is the only
 external resource; without internet the page falls back to the system font.
 """
@@ -33,6 +33,7 @@ replacements = [
     (r'<link rel="stylesheet" href="styles.css" />', f"<style>\n{read('styles.css')}</style>"),
     (r'<script src="i18n.js"></script>', inline_script("i18n.js")),
     (r'<script src="words.js"></script>', inline_script("words.js")),
+    (r'<script src="words-nl.js"></script>', inline_script("words-nl.js")),
     (r'<script src="words-tr.js"></script>', inline_script("words-tr.js")),
     (r'<script src="app.js"></script>', inline_script("app.js")),
 ]

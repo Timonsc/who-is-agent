@@ -8,9 +8,15 @@ const MAX_PLAYERS = 16;
 const POINTS_AGENT_WIN = 2;
 const POINTS_PLAYER_WIN = 1;
 
+// First visit: follow the browser language if we have it, otherwise English.
+function browserLang() {
+  const code = navigator.language?.toLowerCase().slice(0, 2);
+  return code in window.STRINGS ? code : "en";
+}
+
 const defaultStore = () => ({
   players: [],
-  lang: navigator.language?.toLowerCase().startsWith("tr") ? "tr" : "en",
+  lang: browserLang(),
   categories: window.CATEGORIES.map((c) => c.id),
   agentHint: true,
   crazy: false,
@@ -55,7 +61,7 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-const categoryLists = { en: window.CATEGORIES, tr: window.CATEGORIES_TR };
+const categoryLists = { en: window.CATEGORIES, nl: window.CATEGORIES_NL, tr: window.CATEGORIES_TR };
 const categoriesFor = () => categoryLists[store.lang];
 const categoryById = (id) => categoriesFor().find((c) => c.id === id);
 
@@ -205,7 +211,7 @@ const views = {
 
         <div class="panel">
           <div class="panel-head"><h2>${t("rules")}</h2></div>
-          <div class="setting">
+          <div class="setting lang-setting">
             <div class="setting-title">${t("language")}</div>
             <div class="chips lang-chips" role="group" aria-label="${t("language")}">
               ${window.LANGUAGES.map(
